@@ -9,6 +9,8 @@ env:
 steps:
   - label: "Setup"
     key: "setup"
+    agents:
+      queue: linux
     command: |
       echo "--- Environment"
       echo "Branch: $BUILDKITE_BRANCH"
@@ -23,6 +25,8 @@ steps:
   - label: "Build CLI (linux/amd64)"
     key: "build-linux"
     depends_on: "setup"
+    agents:
+      queue: linux
     command: |
       echo "--- Build Linux AMD64"
       GOOS=linux GOARCH=amd64 make build
@@ -32,6 +36,8 @@ steps:
   - label: "Build CLI (linux/arm64)"
     key: "build-linux-arm"
     depends_on: "setup"
+    agents:
+      queue: linux
     command: |
       echo "--- Build Linux ARM64"
       GOOS=linux GOARCH=arm64 make build
@@ -41,6 +47,8 @@ steps:
   - label: "Build CLI (darwin/amd64)"
     key: "build-darwin"
     depends_on: "setup"
+    agents:
+      queue: mac
     command: |
       echo "--- Build Darwin AMD64"
       GOOS=darwin GOARCH=amd64 make build
@@ -50,6 +58,8 @@ steps:
   - label: "Build CLI (darwin/arm64)"
     key: "build-darwin-arm"
     depends_on: "setup"
+    agents:
+      queue: mac
     command: |
       echo "--- Build Darwin ARM64"
       GOOS=darwin GOARCH=arm64 make build
@@ -59,15 +69,19 @@ steps:
   - label: "Build CLI (windows/amd64)"
     key: "build-windows"
     depends_on: "setup"
+    agents:
+      queue: linux
     command: |
-      echo "--- Build Windows AMD64"
+      echo "--- Build Windows AMD64 (cross-compile from Linux)"
       GOOS=windows GOARCH=amd64 make build
       echo "--- Verify binary"
-      ./bin/pulumi version
+      ./bin/pulumi.exe version
 
   - label: "Lint"
     key: "lint"
     depends_on: "setup"
+    agents:
+      queue: linux
     command: |
       echo "--- Running linters"
       make lint
@@ -75,6 +89,8 @@ steps:
   - label: "Unit Tests"
     key: "unit-tests"
     depends_on: ["build-linux", "lint"]
+    agents:
+      queue: linux
     parallelism: 4
     command: |
       echo "--- Unit Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
@@ -92,6 +108,8 @@ steps:
   - label: "SDK Tests"
     key: "sdk-tests"
     depends_on: ["build-linux", "lint"]
+    agents:
+      queue: linux
     parallelism: 2
     command: |
       echo "--- SDK Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
@@ -109,6 +127,8 @@ steps:
   - label: "Integration Tests"
     key: "integration-tests"
     depends_on: ["build-linux", "unit-tests", "sdk-tests"]
+    agents:
+      queue: linux
     parallelism: 4
     command: |
       echo "--- Integration Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
@@ -128,6 +148,8 @@ steps:
   - label: "Codegen Tests"
     key: "codegen-tests"
     depends_on: ["build-linux"]
+    agents:
+      queue: linux
     command: |
       echo "--- Codegen Tests"
       cd pkg/codegen
@@ -136,6 +158,8 @@ steps:
   - label: "Acceptance Tests"
     key: "acceptance-tests"
     depends_on: ["integration-tests"]
+    agents:
+      queue: linux
     parallelism: 2
     command: |
       echo "--- Acceptance Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
@@ -152,6 +176,8 @@ steps:
 
   - label: "Summary"
     depends_on: ["acceptance-tests", "codegen-tests"]
+    agents:
+      queue: linux
     command: |
       echo "--- Build Complete"
       echo "All tests passed!"

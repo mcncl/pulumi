@@ -1,0 +1,101 @@
+# Custom Docker image for Pulumi CI on Buildkite
+# Includes all dependencies: Go, Node.js, Python, uv, golangci-lint, etc.
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install base dependencies
+RUN apt-get update && apt-get install -y \
+    curl \
+    wget \
+    git \
+    unzip \
+    zip \
+    tar \
+    gzip \
+    xz-utils \
+    build-essential \
+    cmake \
+    protobuf-compiler \
+    libprotobuf-dev \
+    pkg-config \
+    python3 \
+    python3-pip \
+    python3-venv \
+    nodejs \
+    npm \
+    ca-certificates \
+    gnupg \
+    lsb-release \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Go
+ENV GO_VERSION=1.23.4
+RUN wget -q https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz \
+    && tar -C /usr/local -xzf go${GO_VERSION}.linux-amd64.tar.gz \
+    && rm go${GO_VERSION}.linux-amd64.tar.gz
+ENV PATH=/usr/local/go/bin:$PATH
+
+# Install Node.js (via nodesource for latest LTS)
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install uv (Python package manager)
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+ENV PATH=/root/.local/bin:$PATH
+
+# Install golangci-lint
+RUN curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b /usr/local/bin v2.1.2
+
+# Install protoc
+RUN wget -q https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-linux-x86_64.zip \
+    && unzip protoc-29.3-linux-x86_64.zip -d /usr/local \
+    && rm protoc-29.3-linux-x86_64.zip
+
+# Install .NET SDK
+RUN wget https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb -O packages-microsoft-prod.deb \
+    && dpkg -i packages-microsoft-prod.deb \
+    && rm packages-microsoft-prod.deb \
+    && apt-get update \
+    && apt-get install -y dotnet-sdk-8.0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Java (OpenJDK 11)
+RUN apt-get update && apt-get install -y openjdk-11-jdk-headless && rm -rf /var/lib/apt/lists/*
+
+# Install bun
+RUN curl -fsSL https://bun.sh/install | bash
+ENV PATH=/root/.bun/bin:$PATH
+
+# Install yarn
+RUN npm install -g yarn
+
+# Install pnpm
+RUN npm install -g pnpm
+
+# Install protoc-gen-go and protoc-gen-go-grpc
+RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@latest \
+    && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+
+# Create non-root user for builds
+RUN useradd -m -u 1000 buildkite
+USER buildkite
+WORKDIR /home/buildkite
+
+# Set up Go environment
+ENV GOPATH=/home/buildkite/go
+ENV PATH=$GOPATH/bin:$PATH
+
+# Verify installations
+RUN go version \
+    && node --version \
+    && npm --version \
+    && python3 --version \
+    && uv --version \
+    && golangci-lint version \
+    && protoc --version \
+    && dotnet --version \
+    && java -version \
+    && bun --version
