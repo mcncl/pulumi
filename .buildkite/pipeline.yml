@@ -1,12 +1,3 @@
-# Buildkite pipeline for Pulumi
-# Migration from GitHub Actions - POC for CI time reduction
-#
-# Expected improvements:
-# - Native parallelism (no matrix computation overhead)
-# - Test Analytics for smart sharding
-# - Artifact caching
-# - Dynamic pipelines for changed files only
-
 env:
   PULUMI_VERSION: "{{build.message}}"
   PULUMI_TEST_USE_NPM: "true"
@@ -16,25 +7,20 @@ env:
   GO_TEST_PKG_PARALLELISM: "2"
 
 steps:
-  # ============================================================
-  # Stage 1: Setup & Build (parallel)
-  # ============================================================
-  - label: "🔧 Setup"
+  - label: "Setup"
     key: "setup"
     command: |
       echo "--- Environment"
       echo "Branch: $BUILDKITE_BRANCH"
       echo "Commit: $BUILDKITE_COMMIT"
       echo "Build: #$BUILDKITE_BUILD_NUMBER"
-
       echo "--- Go version"
       go version
-
       echo "--- Repository info"
       pwd
       ls -la
 
-  - label: "📦 Build CLI (linux/amd64)"
+  - label: "Build CLI (linux/amd64)"
     key: "build-linux"
     depends_on: "setup"
     command: |
@@ -43,7 +29,7 @@ steps:
       echo "--- Verify binary"
       ./bin/pulumi version
 
-  - label: "📦 Build CLI (linux/arm64)"
+  - label: "Build CLI (linux/arm64)"
     key: "build-linux-arm"
     depends_on: "setup"
     command: |
@@ -52,7 +38,7 @@ steps:
       echo "--- Verify binary"
       ./bin/pulumi version
 
-  - label: "📦 Build CLI (darwin/amd64)"
+  - label: "Build CLI (darwin/amd64)"
     key: "build-darwin"
     depends_on: "setup"
     command: |
@@ -61,7 +47,7 @@ steps:
       echo "--- Verify binary"
       ./bin/pulumi version
 
-  - label: "📦 Build CLI (darwin/arm64)"
+  - label: "Build CLI (darwin/arm64)"
     key: "build-darwin-arm"
     depends_on: "setup"
     command: |
@@ -70,7 +56,7 @@ steps:
       echo "--- Verify binary"
       ./bin/pulumi version
 
-  - label: "📦 Build CLI (windows/amd64)"
+  - label: "Build CLI (windows/amd64)"
     key: "build-windows"
     depends_on: "setup"
     command: |
@@ -79,39 +65,26 @@ steps:
       echo "--- Verify binary"
       ./bin/pulumi version
 
-  # ============================================================
-  # Stage 2: Lint
-  # ============================================================
-  - label: "🔍 Lint"
+  - label: "Lint"
     key: "lint"
     depends_on: "setup"
     command: |
       echo "--- Running linters"
       make lint
 
-  # ============================================================
-  # Stage 3: Unit Tests (parallel shards)
-  # ============================================================
-  - label: "🧪 Unit Tests"
+  - label: "Unit Tests"
     key: "unit-tests"
     depends_on: ["build-linux", "lint"]
     parallelism: 4
     command: |
       echo "--- Unit Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
-
-      # Get list of packages
       PKGS=$(cd pkg && go list ./... | grep -v codegen/go | grep -v codegen/nodejs | grep -v codegen/python)
-
-      # Split packages across shards
       ALL_PKGS=($PKGS)
       TOTAL=${#ALL_PKGS[@]}
       PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
       START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
-
       echo "Total packages: $TOTAL"
       echo "Starting at: $START, per shard: $PER_SHARD"
-
-      # Run tests for this shard
       for i in $(seq $START $((START + PER_SHARD - 1))); do
         if [ $i -lt $TOTAL ]; then
           PKG=${ALL_PKGS[$i]}
@@ -121,22 +94,19 @@ steps:
         fi
       done
 
-  - label: "🧪 SDK Tests"
+  - label: "SDK Tests"
     key: "sdk-tests"
     depends_on: ["build-linux", "lint"]
     parallelism: 2
     command: |
       echo "--- SDK Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
-
       cd sdk
       PKGS=$(go list ./... | grep -v pulumi-language-go)
       ALL_PKGS=($PKGS)
       TOTAL=${#ALL_PKGS[@]}
       PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
       START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
-
       echo "Total packages: $TOTAL"
-
       for i in $(seq $START $((START + PER_SHARD - 1))); do
         if [ $i -lt $TOTAL ]; then
           PKG=${ALL_PKGS[$i]}
@@ -145,10 +115,7 @@ steps:
         fi
       done
 
-  # ============================================================
-  # Stage 4: Integration Tests
-  # ============================================================
-  - label: "🔗 Integration Tests"
+  - label: "Integration Tests"
     key: "integration-tests"
     depends_on: ["build-linux", "unit-tests", "sdk-tests"]
     parallelism: 4
@@ -156,17 +123,13 @@ steps:
       echo "--- Integration Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
       echo "--- Pulumi version"
       ./bin/pulumi version
-
-      # Run integration tests with sharding
       cd tests
       PKGS=$(go list ./... | grep -v templates | grep -v integration | grep -v performance)
       ALL_PKGS=($PKGS)
       TOTAL=${#ALL_PKGS[@]}
       PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
       START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
-
       echo "Total packages: $TOTAL"
-
       for i in $(seq $START $((START + PER_SHARD - 1))); do
         if [ $i -lt $TOTAL ]; then
           PKG=${ALL_PKGS[$i]}
@@ -175,10 +138,7 @@ steps:
         fi
       done
 
-  # ============================================================
-  # Stage 5: Codegen Tests
-  # ============================================================
-  - label: "📝 Codegen Tests"
+  - label: "Codegen Tests"
     key: "codegen-tests"
     depends_on: ["build-linux"]
     command: |
@@ -186,25 +146,19 @@ steps:
       cd pkg/codegen
       go test -count=1 -timeout=15m ./...
 
-  # ============================================================
-  # Stage 6: Acceptance Tests (optional, can be skipped)
-  # ============================================================
-  - label: "✅ Acceptance Tests"
+  - label: "Acceptance Tests"
     key: "acceptance-tests"
     depends_on: ["integration-tests"]
     parallelism: 2
     command: |
       echo "--- Acceptance Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
-
       cd tests
       PKGS=$(go list ./integration/... ./smoke/... 2>/dev/null || echo "./integration/...")
       ALL_PKGS=($PKGS)
       TOTAL=${#ALL_PKGS[@]}
       PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
       START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
-
       echo "Total packages: $TOTAL"
-
       for i in $(seq $START $((START + PER_SHARD - 1))); do
         if [ $i -lt $TOTAL ]; then
           PKG=${ALL_PKGS[$i]}
@@ -213,12 +167,8 @@ steps:
         fi
       done
 
-  # ============================================================
-  # Summary
-  # ============================================================
-  - label: "📊 Summary"
+  - label: "Summary"
     depends_on: ["acceptance-tests", "codegen-tests"]
     command: |
       echo "--- Build Complete"
       echo "All tests passed!"
-      echo "Build time: Check the Buildkite UI for timing breakdown"
