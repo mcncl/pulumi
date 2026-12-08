@@ -13,7 +13,7 @@ steps:
       echo "--- Environment"
       echo "Branch: $BUILDKITE_BRANCH"
       echo "Commit: $BUILDKITE_COMMIT"
-      echo "Build: #$BUILDKITE_BUILD_NUMBER"
+      echo "Build: $BUILDKITE_BUILD_NUMBER"
       echo "--- Go version"
       go version
       echo "--- Repository info"
@@ -78,20 +78,15 @@ steps:
     parallelism: 4
     command: |
       echo "--- Unit Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
-      PKGS=$(cd pkg && go list ./... | grep -v codegen/go | grep -v codegen/nodejs | grep -v codegen/python)
-      ALL_PKGS=($PKGS)
-      TOTAL=${#ALL_PKGS[@]}
+      cd pkg
+      go list ./... | grep -v codegen/go | grep -v codegen/nodejs | grep -v codegen/python > /tmp/pkgs.txt
+      TOTAL=$(wc -l < /tmp/pkgs.txt)
       PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
       START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
       echo "Total packages: $TOTAL"
-      echo "Starting at: $START, per shard: $PER_SHARD"
-      for i in $(seq $START $((START + PER_SHARD - 1))); do
-        if [ $i -lt $TOTAL ]; then
-          PKG=${ALL_PKGS[$i]}
-          echo "=== Testing: $PKG ==="
-          cd pkg && go test -count=1 -timeout=10m "$PKG" || true
-          cd ..
-        fi
+      sed -n "$((START + 1)),$((START + PER_SHARD))p" /tmp/pkgs.txt | while read PKG; do
+        echo "=== Testing: $PKG ==="
+        go test -count=1 -timeout=10m "$PKG" || true
       done
 
   - label: "SDK Tests"
@@ -101,18 +96,14 @@ steps:
     command: |
       echo "--- SDK Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
       cd sdk
-      PKGS=$(go list ./... | grep -v pulumi-language-go)
-      ALL_PKGS=($PKGS)
-      TOTAL=${#ALL_PKGS[@]}
+      go list ./... | grep -v pulumi-language-go > /tmp/pkgs.txt
+      TOTAL=$(wc -l < /tmp/pkgs.txt)
       PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
       START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
       echo "Total packages: $TOTAL"
-      for i in $(seq $START $((START + PER_SHARD - 1))); do
-        if [ $i -lt $TOTAL ]; then
-          PKG=${ALL_PKGS[$i]}
-          echo "=== Testing: $PKG ==="
-          go test -count=1 -timeout=10m "$PKG" || true
-        fi
+      sed -n "$((START + 1)),$((START + PER_SHARD))p" /tmp/pkgs.txt | while read PKG; do
+        echo "=== Testing: $PKG ==="
+        go test -count=1 -timeout=10m "$PKG" || true
       done
 
   - label: "Integration Tests"
@@ -124,18 +115,14 @@ steps:
       echo "--- Pulumi version"
       ./bin/pulumi version
       cd tests
-      PKGS=$(go list ./... | grep -v templates | grep -v integration | grep -v performance)
-      ALL_PKGS=($PKGS)
-      TOTAL=${#ALL_PKGS[@]}
+      go list ./... | grep -v templates | grep -v integration | grep -v performance > /tmp/pkgs.txt
+      TOTAL=$(wc -l < /tmp/pkgs.txt)
       PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
       START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
       echo "Total packages: $TOTAL"
-      for i in $(seq $START $((START + PER_SHARD - 1))); do
-        if [ $i -lt $TOTAL ]; then
-          PKG=${ALL_PKGS[$i]}
-          echo "=== Testing: $PKG ==="
-          go test -count=1 -timeout=15m "$PKG" || true
-        fi
+      sed -n "$((START + 1)),$((START + PER_SHARD))p" /tmp/pkgs.txt | while read PKG; do
+        echo "=== Testing: $PKG ==="
+        go test -count=1 -timeout=15m "$PKG" || true
       done
 
   - label: "Codegen Tests"
@@ -153,18 +140,14 @@ steps:
     command: |
       echo "--- Acceptance Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
       cd tests
-      PKGS=$(go list ./integration/... ./smoke/... 2>/dev/null || echo "./integration/...")
-      ALL_PKGS=($PKGS)
-      TOTAL=${#ALL_PKGS[@]}
+      go list ./integration/... ./smoke/... > /tmp/pkgs.txt 2>/dev/null || echo "./integration/..." > /tmp/pkgs.txt
+      TOTAL=$(wc -l < /tmp/pkgs.txt)
       PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
       START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
       echo "Total packages: $TOTAL"
-      for i in $(seq $START $((START + PER_SHARD - 1))); do
-        if [ $i -lt $TOTAL ]; then
-          PKG=${ALL_PKGS[$i]}
-          echo "=== Testing: $PKG ==="
-          go test -count=1 -timeout=20m "$PKG" || true
-        fi
+      sed -n "$((START + 1)),$((START + PER_SHARD))p" /tmp/pkgs.txt | while read PKG; do
+        echo "=== Testing: $PKG ==="
+        go test -count=1 -timeout=20m "$PKG" || true
       done
 
   - label: "Summary"
