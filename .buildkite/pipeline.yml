@@ -7,24 +7,8 @@ env:
   GO_TEST_PKG_PARALLELISM: "2"
 
 steps:
-  - label: "Setup"
-    key: "setup"
-    agents:
-      queue: linux
-    command: |
-      echo "--- Environment"
-      echo "Branch: $BUILDKITE_BRANCH"
-      echo "Commit: $BUILDKITE_COMMIT"
-      echo "Build: $BUILDKITE_BUILD_NUMBER"
-      echo "--- Go version"
-      go version
-      echo "--- Repository info"
-      pwd
-      ls -la
-
   - label: "Build CLI (linux/amd64)"
     key: "build-linux"
-    depends_on: "setup"
     agents:
       queue: linux
     command: |
@@ -35,7 +19,6 @@ steps:
 
   - label: "Build CLI (linux/arm64)"
     key: "build-linux-arm"
-    depends_on: "setup"
     agents:
       queue: linux
     command: |
@@ -46,7 +29,6 @@ steps:
 
   - label: "Build CLI (darwin/amd64)"
     key: "build-darwin"
-    depends_on: "setup"
     agents:
       queue: mac
     command: |
@@ -57,7 +39,6 @@ steps:
 
   - label: "Build CLI (darwin/arm64)"
     key: "build-darwin-arm"
-    depends_on: "setup"
     agents:
       queue: mac
     command: |
@@ -68,18 +49,16 @@ steps:
 
   - label: "Build CLI (windows/amd64)"
     key: "build-windows"
-    depends_on: "setup"
     agents:
       queue: linux
     command: |
-      echo "--- Build Windows AMD64 (cross-compile from Linux)"
+      echo "--- Build Windows AMD64 (cross-compile)"
       GOOS=windows GOARCH=amd64 make build
       echo "--- Verify binary"
       ./bin/pulumi.exe version
 
   - label: "Lint"
     key: "lint"
-    depends_on: "setup"
     agents:
       queue: linux
     command: |

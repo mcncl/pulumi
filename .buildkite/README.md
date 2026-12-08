@@ -18,30 +18,34 @@ This directory contains the Buildkite pipeline configuration for migrating Pulum
 
 ### Stages
 
-1. **Setup** - Environment verification
-2. **Build** (parallel) - 6 platform builds
-   - linux/amd64, linux/arm64
-   - darwin/amd64, darwin/arm64
-   - windows/amd64 (cross-compile)
-3. **Lint** - Go linting
-4. **Unit Tests** (4 shards) - `pkg/` tests
-5. **SDK Tests** (2 shards) - `sdk/` tests
-6. **Integration Tests** (4 shards) - `tests/` tests
-7. **Codegen Tests** - Code generation tests
-8. **Acceptance Tests** (2 shards) - End-to-end tests
+All builds and lint start in parallel (no setup step needed):
 
-## Custom Docker Image
+1. **Build** (parallel) - 6 platform builds
+2. **Lint** - Go linting (runs alongside builds)
+3. **Unit Tests** (4 shards) - `pkg/` tests
+4. **SDK Tests** (2 shards) - `sdk/` tests
+5. **Integration Tests** (4 shards) - `tests/` tests
+6. **Codegen Tests** - Code generation tests
+7. **Acceptance Tests** (2 shards) - End-to-end tests
 
-The `linux` queue uses a custom Docker image with all required dependencies:
+## Custom Agent Image
 
-```bash
-# Build the image
-docker build -f .buildkite/Dockerfile.linux -t pulumi-ci:latest .
+The `linux` queue uses a custom Docker image built by Buildkite.
 
-# Push to your registry
-docker tag pulumi-ci:latest <registry>/pulumi-ci:latest
-docker push <registry>/pulumi-ci:latest
-```
+### How to Configure
+
+1. **Upload the Dockerfile** to the `linux` queue:
+   - Go to Buildkite UI → Organization → Clusters → Default cluster → Queues → linux
+   - Scroll to "Custom agent image"
+   - Upload `.buildkite/Dockerfile.linux`
+   - Click "Build image"
+
+2. **Buildkite will:**
+   - Build the image from the Dockerfile
+   - Store it in Buildkite's registry
+   - Use it for all jobs on the `linux` queue
+
+3. **Update the image** anytime by uploading a new Dockerfile and rebuilding.
 
 ### Included Dependencies
 
@@ -54,25 +58,10 @@ docker push <registry>/pulumi-ci:latest
 - OpenJDK 11
 - Bun, yarn, pnpm
 
-## Configuration
-
-### Update Custom Image
-
-In Buildkite UI:
-1. Go to Organization → Clusters → Default cluster → Queues → linux
-2. Set "Agent image reference" to your custom image
-
-### Environment Variables
-
-Set these in Buildkite pipeline settings:
-- `PULUMI_ACCESS_TOKEN` - For Pulumi Cloud auth
-- `CODECOV_TOKEN` - For coverage uploads (optional)
-
 ## Expected Performance
 
 | Component | GitHub Actions | Buildkite | Savings |
 |-----------|---------------|-----------|---------|
-| Setup | 3-5m | 1m | -4m |
 | Build (6 platforms) | 12m | 8m | -4m |
 | Unit Tests | 15m | 6m | -9m |
 | Integration Tests | 20m | 10m | -10m |
@@ -80,11 +69,14 @@ Set these in Buildkite pipeline settings:
 
 ## Troubleshooting
 
-### Missing `uv`
-Ensure the custom Docker image is configured for the `linux` queue.
-
-### Missing `golangci-lint`
-Same as above - the custom image includes this.
+### Missing `uv` or `golangci-lint`
+Ensure the custom Dockerfile has been uploaded and built in the `linux` queue settings.
 
 ### Windows Build Fails
-Windows is cross-compiled from Linux. If it fails, check that Go's Windows toolchain is available.
+Windows is cross-compiled from Linux. Go handles this natively with `GOOS=windows GOARCH=amd64`.
+
+## Files
+
+- `pipeline.yml` - Main Buildkite pipeline
+- `Dockerfile.linux` - Custom agent image for Linux queue
+- `dynamic-pipeline.py` - Smart pipeline generator (optional)
