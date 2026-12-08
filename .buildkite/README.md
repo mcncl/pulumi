@@ -30,33 +30,45 @@ All builds and lint start in parallel (no setup step needed):
 
 ## Custom Agent Image
 
-The `linux` queue uses a custom Docker image built by Buildkite.
+The `linux` queue uses a custom Docker image built from `Dockerfile.linux`.
 
-### How to Configure
+### Build and Push
 
-1. **Upload the Dockerfile** to the `linux` queue:
-   - Go to Buildkite UI → Organization → Clusters → Default cluster → Queues → linux
-   - Scroll to "Custom agent image"
-   - Upload `.buildkite/Dockerfile.linux`
-   - Click "Build image"
+```bash
+cd /Users/ben/code/github.com/mcncl/pulumi
 
-2. **Buildkite will:**
-   - Build the image from the Dockerfile
-   - Store it in Buildkite's registry
-   - Use it for all jobs on the `linux` queue
+# Build the image
+docker build -f .buildkite/Dockerfile.linux -t pulumi-ci:latest .
 
-3. **Update the image** anytime by uploading a new Dockerfile and rebuilding.
+# Tag for GHCR
+docker tag pulumi-ci:latest ghcr.io/mcncl/pulumi-ci:latest
+
+# Login to GHCR
+gh auth token | docker login ghcr.io -u mcncl --password-stdin
+
+# Push to GHCR
+docker push ghcr.io/mcncl/pulumi-ci:latest
+```
+
+### Configure the Queue
+
+1. Go to Buildkite UI → Organization → Clusters → Default cluster → Queues → linux
+2. Under "Hosted Agent Configuration" → "Agent image reference"
+3. Enter: `ghcr.io/mcncl/pulumi-ci:latest`
+4. Save
 
 ### Included Dependencies
 
 - Go 1.23.4
-- Node.js 20.x
-- Python 3.x + uv
-- golangci-lint v2.1.2
-- protoc + generators
+- Node.js 26.x
+- Python 3.14.x
+- uv 0.13.13
+- golangci-lint 2.1.2
+- protoc 29.3
 - .NET SDK 8.0
 - OpenJDK 11
-- Bun, yarn, pnpm
+- Bun 1.4.5
+- yarn, pnpm
 
 ## Expected Performance
 
@@ -70,7 +82,7 @@ The `linux` queue uses a custom Docker image built by Buildkite.
 ## Troubleshooting
 
 ### Missing `uv` or `golangci-lint`
-Ensure the custom Dockerfile has been uploaded and built in the `linux` queue settings.
+Ensure the custom image is pushed and the `linux` queue is configured to use it.
 
 ### Windows Build Fails
 Windows is cross-compiled from Linux. Go handles this natively with `GOOS=windows GOARCH=amd64`.

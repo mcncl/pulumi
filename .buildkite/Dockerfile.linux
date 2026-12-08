@@ -1,28 +1,25 @@
 # Custom Docker image for Pulumi CI on Buildkite Hosted Linux
-# Buildkite will build this image and use it for the 'linux' queue
-#
-# Docs: https://buildkite.com/docs/agent/buildkite-hosted/linux/custom-agent-images
+# Based on Alpine Linux (buildkite/agent:latest)
 
 FROM buildkite/agent:latest
 
-# Install base dependencies
-RUN apt-get update && apt-get install -y \
+# Install base dependencies (Alpine uses apk)
+RUN apk add --no-cache \
     curl \
     wget \
     git \
     unzip \
     zip \
     cmake \
-    protobuf-compiler \
-    libprotobuf-dev \
-    pkg-config \
+    protoc \
+    protobuf-dev \
+    pkgconfig \
     python3 \
-    python3-pip \
-    python3-venv \
+    py3-pip \
+    py3-virtualenv \
     ca-certificates \
     gnupg \
-    lsb-release \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/cache/apk/*
 
 # Install Go
 ENV GO_VERSION=1.23.4
@@ -31,11 +28,9 @@ RUN wget -q https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz \
     && rm go${GO_VERSION}.linux-amd64.tar.gz
 ENV PATH=/usr/local/go/bin:$PATH
 
-# Install Node.js (via nodesource for latest LTS)
-RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-    && apt-get update \
-    && apt-get install -y nodejs \
-    && rm -rf /var/lib/apt/lists/*
+# Install Node.js (Alpine has it in main repos)
+RUN apk add --no-cache nodejs npm \
+    && rm -rf /var/cache/apk/*
 
 # Install uv (Python package manager)
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -44,21 +39,21 @@ ENV PATH=/root/.local/bin:$PATH
 # Install golangci-lint
 RUN curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b /usr/local/bin v2.1.2
 
-# Install protoc
+# Install protoc (already installed via apk, but ensure version)
 RUN wget -q https://github.com/protocolbuffers/protobuf/releases/download/v29.3/protoc-29.3-linux-x86_64.zip \
-    && unzip protoc-29.3-linux-x86_64.zip -d /usr/local \
+    && unzip -o protoc-29.3-linux-x86_64.zip -d /usr/local \
     && rm protoc-29.3-linux-x86_64.zip
 
-# Install .NET SDK 8.0
-RUN wget https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb -O packages-microsoft-prod.deb \
-    && dpkg -i packages-microsoft-prod.deb \
-    && rm packages-microsoft-prod.deb \
-    && apt-get update \
-    && apt-get install -y dotnet-sdk-8.0 \
-    && rm -rf /var/lib/apt/lists/*
+# Install .NET SDK 8.0 (using dotnet-install script)
+RUN wget https://dot.net/v1/dotnet-install.sh -O dotnet-install.sh \
+    && chmod +x dotnet-install.sh \
+    && ./dotnet-install.sh --channel 8.0 --install-dir /usr/share/dotnet \
+    && ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet \
+    && rm dotnet-install.sh
 
 # Install Java (OpenJDK 11)
-RUN apt-get update && apt-get install -y openjdk-11-jdk-headless && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache openjdk11-jre-headless \
+    && rm -rf /var/cache/apk/*
 
 # Install bun
 RUN curl -fsSL https://bun.sh/install | bash
