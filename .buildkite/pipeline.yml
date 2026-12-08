@@ -32,6 +32,9 @@ steps:
     agents:
       queue: mac
     command: |
+      echo "--- Install uv"
+      curl -LsSf https://astral.sh/uv/install.sh | sh
+      export PATH="$HOME/.local/bin:$PATH"
       echo "--- Build Darwin AMD64"
       GOOS=darwin GOARCH=amd64 make build
       echo "--- Verify binary"
@@ -42,6 +45,9 @@ steps:
     agents:
       queue: mac
     command: |
+      echo "--- Install uv"
+      curl -LsSf https://astral.sh/uv/install.sh | sh
+      export PATH="$HOME/.local/bin:$PATH"
       echo "--- Build Darwin ARM64"
       GOOS=darwin GOARCH=arm64 make build
       echo "--- Verify binary"
