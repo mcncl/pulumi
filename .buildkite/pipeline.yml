@@ -35,9 +35,10 @@ steps:
       echo "--- Install mise"
       curl --proto '=https' --tlsv1.2 -sSf https://mise.run | sh
       export PATH="$HOME/.local/bin:$PATH"
-      eval "$(mise activate bash)"
       echo "--- Build Darwin AMD64"
-      GOOS=darwin GOARCH=amd64 make build
+      mise trust .mise.toml
+      mise install
+      GOOS=darwin GOARCH=amd64 mise exec -- make build
       echo "--- Verify binary"
       ./bin/pulumi version
 
@@ -49,9 +50,10 @@ steps:
       echo "--- Install mise"
       curl --proto '=https' --tlsv1.2 -sSf https://mise.run | sh
       export PATH="$HOME/.local/bin:$PATH"
-      eval "$(mise activate bash)"
       echo "--- Build Darwin ARM64"
-      GOOS=darwin GOARCH=arm64 make build
+      mise trust .mise.toml
+      mise install
+      GOOS=darwin GOARCH=arm64 mise exec -- make build
       echo "--- Verify binary"
       ./bin/pulumi version
 
