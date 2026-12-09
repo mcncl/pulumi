@@ -32,9 +32,10 @@ steps:
     agents:
       queue: mac
     command: |
-      echo "--- Install uv"
-      curl -LsSf https://astral.sh/uv/install.sh | sh
+      echo "--- Install mise"
+      curl --proto '=https' --tlsv1.2 -sSf https://mise.run | sh
       export PATH="$HOME/.local/bin:$PATH"
+      mise activate --sh
       echo "--- Build Darwin AMD64"
       GOOS=darwin GOARCH=amd64 make build
       echo "--- Verify binary"
@@ -45,9 +46,10 @@ steps:
     agents:
       queue: mac
     command: |
-      echo "--- Install uv"
-      curl -LsSf https://astral.sh/uv/install.sh | sh
+      echo "--- Install mise"
+      curl --proto '=https' --tlsv1.2 -sSf https://mise.run | sh
       export PATH="$HOME/.local/bin:$PATH"
+      mise activate --sh
       echo "--- Build Darwin ARM64"
       GOOS=darwin GOARCH=arm64 make build
       echo "--- Verify binary"

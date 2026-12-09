@@ -57,17 +57,18 @@ docker push ghcr.io/mcncl/pulumi-ci:latest
 3. Enter: `ghcr.io/mcncl/pulumi-ci:latest`
 4. Save
 
-### Included Dependencies
+### Included Dependencies (via mise)
 
-- Go 1.23.4
-- Node.js 26.x
-- Python 3.14.x
-- uv 0.13.13
-- golangci-lint 2.1.2
-- protoc 29.3
+All tools are managed by mise from `.mise.toml`:
+- Go 1.27
+- Node.js 22
+- Python 3.11
+- uv 0.13.1
+- golangci-lint 2.14.0
+- protoc 29.5
 - .NET SDK 8.0
 - OpenJDK 11
-- Bun 1.4.5
+- Bun 1.3.14
 - yarn, pnpm
 
 ## Expected Performance
@@ -90,5 +91,5 @@ Windows is cross-compiled from Linux. Go handles this natively with `GOOS=window
 ## Files
 
 - `pipeline.yml` - Main Buildkite pipeline
-- `Dockerfile.linux` - Custom agent image for Linux queue
+- `Dockerfile.linux` - Custom agent image for Linux queue (uses mise)
 - `dynamic-pipeline.py` - Smart pipeline generator (optional)
