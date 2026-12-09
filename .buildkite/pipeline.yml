@@ -6,11 +6,14 @@ env:
   GO_TEST_PARALLELISM: "8"
   GO_TEST_PKG_PARALLELISM: "2"
 
+agents:
+  queue: linux
+
+image: ghcr.io/mcncl/pulumi-ci:latest
+
 steps:
   - label: "Build CLI (linux/amd64)"
     key: "build-linux"
-    agents:
-      queue: linux
     command: |
       echo "--- Build Linux AMD64"
       GOOS=linux GOARCH=amd64 make build
@@ -19,8 +22,6 @@ steps:
 
   - label: "Build CLI (linux/arm64)"
     key: "build-linux-arm"
-    agents:
-      queue: linux
     command: |
       echo "--- Build Linux ARM64"
       GOOS=linux GOARCH=arm64 make build
@@ -31,6 +32,7 @@ steps:
     key: "build-darwin"
     agents:
       queue: mac
+    image: null
     command: |
       echo "--- Install mise"
       curl --proto '=https' --tlsv1.2 -sSf https://mise.run | sh
@@ -46,6 +48,7 @@ steps:
     key: "build-darwin-arm"
     agents:
       queue: mac
+    image: null
     command: |
       echo "--- Install mise"
       curl --proto '=https' --tlsv1.2 -sSf https://mise.run | sh
@@ -59,8 +62,6 @@ steps:
 
   - label: "Build CLI (windows/amd64)"
     key: "build-windows"
-    agents:
-      queue: linux
     command: |
       echo "--- Build Windows AMD64 (cross-compile)"
       GOOS=windows GOARCH=amd64 make build
@@ -69,8 +70,6 @@ steps:
 
   - label: "Lint"
     key: "lint"
-    agents:
-      queue: linux
     command: |
       echo "--- Running linters"
       make lint
@@ -78,8 +77,6 @@ steps:
   - label: "Unit Tests"
     key: "unit-tests"
     depends_on: ["build-linux", "lint"]
-    agents:
-      queue: linux
     parallelism: 4
     command: |
       echo "--- Unit Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
@@ -97,8 +94,6 @@ steps:
   - label: "SDK Tests"
     key: "sdk-tests"
     depends_on: ["build-linux", "lint"]
-    agents:
-      queue: linux
     parallelism: 2
     command: |
       echo "--- SDK Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
@@ -116,8 +111,6 @@ steps:
   - label: "Integration Tests"
     key: "integration-tests"
     depends_on: ["build-linux", "unit-tests", "sdk-tests"]
-    agents:
-      queue: linux
     parallelism: 4
     command: |
       echo "--- Integration Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
@@ -137,8 +130,6 @@ steps:
   - label: "Codegen Tests"
     key: "codegen-tests"
     depends_on: ["build-linux"]
-    agents:
-      queue: linux
     command: |
       echo "--- Codegen Tests"
       cd pkg/codegen
@@ -147,8 +138,6 @@ steps:
   - label: "Acceptance Tests"
     key: "acceptance-tests"
     depends_on: ["integration-tests"]
-    agents:
-      queue: linux
     parallelism: 2
     command: |
       echo "--- Acceptance Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
@@ -165,8 +154,6 @@ steps:
 
   - label: "Summary"
     depends_on: ["acceptance-tests", "codegen-tests"]
-    agents:
-      queue: linux
     command: |
       echo "--- Build Complete"
       echo "All tests passed!"
