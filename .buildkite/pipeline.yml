@@ -7,9 +7,21 @@ steps:
     key: matrix
     command: bash .buildkite/matrix.sh
 
+  # A dependency on a matrix waits for every target. Give each test archive its own key.
+  - label: Package linux-amd64 / integration
+    key: linux-amd64-integration
+    command: bash .buildkite/package.sh linux-amd64 integration
+
+  - label: Package linux-amd64 / release
+    key: linux-amd64-release
+    command: bash .buildkite/package.sh linux-amd64 release
+
+  - label: Package windows-amd64 / release
+    key: windows-amd64-release
+    command: bash .buildkite/package.sh windows-amd64 release
+
   - label: Package {{matrix}} / release
-    key: release
-    matrix: [linux-amd64, linux-arm64, windows-amd64, windows-arm64, darwin-amd64, darwin-arm64]
+    matrix: [linux-arm64, windows-arm64, darwin-amd64, darwin-arm64]
     command: bash .buildkite/package.sh {{matrix}} release
 
   - label: Compile Windows AMD64 tests / {{matrix}}
@@ -17,16 +29,14 @@ steps:
     command: GOOS=windows GOARCH=amd64 go -C {{matrix}} test -tags all -c -o /dev/null ./...
 
   - label: Windows AMD64 CLI / Wine
-    depends_on: release
+    depends_on: windows-amd64-release
     command: buildkite-agent artifact download windows-amd64-release.zip . && bash .buildkite/windows.sh
 
   - label: Package {{matrix}} / integration
-    key: integration
-    matrix: [linux-amd64, linux-arm64, darwin-amd64, darwin-arm64]
+    matrix: [linux-arm64, darwin-amd64, darwin-arm64]
     command: bash .buildkite/package.sh {{matrix}} integration
 
   - label: Build SDKs and test the npm CLI
-    key: sdks
     command: bash .buildkite/sdks.sh
     artifact_paths: ['sdk/python/build/*.whl', 'sdk/nodejs/bin/*.tgz', 'npm/*.tgz']
 

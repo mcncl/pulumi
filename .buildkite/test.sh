@@ -8,7 +8,7 @@ export CI=true PULUMI_CI_SECRETS_UNAVAILABLE=false TEST_ALL_DEPS='' GO_TEST_SHUF
 export PULUMI_TEST_USE_NPM=true PULUMI_TEST_USE_SERVICE=false PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=true
 export GIT_AUTHOR_NAME='Pulumi CI' GIT_AUTHOR_EMAIL='ci@example.com'
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
-export PYTHON=python UV_PYTHON_PREFERENCE=only-system DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=true
+export PYTHON=python DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=true
 export PULUMI_HOME="$PWD/home" PULUMI_GO_DEP_ROOT="${PWD%/*}"
 PULUMI_ROOT=$(mktemp -d)
 export PULUMI_ROOT PULUMI_NODE_MODULES="$PULUMI_ROOT/node_modules"
@@ -30,6 +30,7 @@ if [[ -n ${CLI_ARCHIVE:-} ]]; then
     buildkite-agent artifact download "$CLI_ARCHIVE" .
     mkdir -p bin
     tar xzf "$CLI_ARCHIVE" -C bin --strip-components=1
+    test -x bin/pulumi-language-dotnet
     export PATH="$PWD/bin:$PATH"
     ./bin/pulumi version
 fi
@@ -38,6 +39,9 @@ go install gotest.tools/gotestsum@v1.13.0
 gopath=$(go env GOPATH)
 export PATH="$gopath/bin:$PATH"
 gotestsum --version
+# Use a prebuilt interpreter. The agent image lacks the tools to compile CPython.
+uv venv --managed-python --seed --python "${UV_PYTHON:?}" "$PULUMI_ROOT/python"
+export PATH="$PULUMI_ROOT/python/bin:$PATH"
 python -m pip install --upgrade pip requests wheel urllib3 chardet build poetry
 make -C sdk/nodejs build_package
 (cd sdk/nodejs/bin && npm link && yarn link && bun link)

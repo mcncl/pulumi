@@ -6,9 +6,9 @@ import json
 import subprocess
 
 CLI = {
-    "integration-test": ("integration", "linux-amd64-integration.tar.gz"),
-    "lowest-python-deps-test": ("integration", "linux-amd64-integration.tar.gz"),
-    "performance-test": ("release", "linux-amd64-release.tar.gz"),
+    "integration-test": "linux-amd64-integration",
+    "lowest-python-deps-test": "linux-amd64-integration",
+    "performance-test": "linux-amd64-release",
 }
 
 
@@ -36,7 +36,7 @@ def jobs(kind, versions, modules=(), packages=()):
 def step(kind, version, suite):
     tools = " ".join(
         f"{tool}@{version[key].removesuffix('.x')}"
-        for tool, key in (("go", "go"), ("node", "nodejs"), ("python", "python"), ("dotnet", "dotnet"))
+        for tool, key in (("go", "go"), ("node", "nodejs"), ("dotnet", "dotnet"))
     )
     job = {
         "label": f"{kind}: {suite['name']} on linux/{version['name']}",
@@ -49,12 +49,13 @@ def step(kind, version, suite):
             "TEST_COMMAND": suite["command"],
             "TEST_KIND": kind,
             "VERSION_SET": version["name"],
+            "UV_PYTHON": version["python"].removesuffix(".x"),
             "MISE_LOCKFILE": "false",
         },
     }
     if kind in CLI:
-        producer, job["env"]["CLI_ARCHIVE"] = CLI[kind]
-        job["depends_on"] = [producer, "sdks"]
+        job["depends_on"] = CLI[kind]
+        job["env"]["CLI_ARCHIVE"] = f"{CLI[kind]}.tar.gz"
     return job
 
 

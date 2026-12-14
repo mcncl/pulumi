@@ -13,9 +13,9 @@ fi
 
 PULUMI_VERSION="$(.github/scripts/get-version)-alpha.${BUILDKITE_BUILD_NUMBER}"
 export PULUMI_VERSION GORELEASER_CURRENT_TAG="v$PULUMI_VERSION"
-# Only the packaged binaries target the foreign platform. The filter runs on the host.
-GOOS=$os GOARCH=$arch ./scripts/prep-for-goreleaser.sh local
+# Resolve Go before the provider download switches to a directory outside the checkout.
 mise trust
+mise exec -- env GOOS="$os" GOARCH="$arch" ./scripts/prep-for-goreleaser.sh local
 go run github.com/t0yv0/goreleaser-filter@v0.3.0 -goos "$os" -goarch "$arch" < .goreleaser.yml |
     mise exec goreleaser@2.18.0 -- goreleaser release -f - -p 5 --skip=validate --clean --snapshot
 
