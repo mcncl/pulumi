@@ -1,95 +1,34 @@
-# Buildkite CI Configuration
+# Pulumi PR checks on Buildkite
 
-## Overview
+The pipeline targets the default code-change workflow in `.github/workflows/on-pr.yml`.
+The optional `ci/test` label adds macOS tests and more language versions on GitHub Actions. This pipeline does not include that extension.
 
-This directory contains the Buildkite pipeline configuration for migrating Pulumi's CI from GitHub Actions.
+## Agent requirements
 
-**Target:** Reduce CI time from ~39 minutes (GitHub Actions) to ~20 minutes (Buildkite).
+All jobs use the `hosted` Linux AMD64 queue and the image from `Dockerfile.linux`.
+Linux builds all six CLI targets and the display WASM module.
+The test jobs install the C compiler for race detection if necessary.
 
-## Pipeline Structure
+Linux runs the unit and integration suites, including the packages in the Windows acceptance matrix.
+Separate jobs cross-compile Windows AMD64 Go tests and run the packaged Windows CLI under Wine.
+The CLI check creates a local stack, verifies a configuration value, and removes the stack.
+These jobs do not reproduce native Windows unit and acceptance coverage. The Windows ARM64 build is compile-only.
 
-### Queue Routing
+Use trusted commits for runs with cloud access. Supply the test account, organization, and credentials through the CI environment.
+Use `PULUMI_TEST_OWNER`, `PULUMI_TEST_ORG`, and the test environment variables in `.github/workflows/ci-run-test.yml`.
+`GOOGLE_APPLICATION_CREDENTIALS` must point to a file on the agent. Never put credentials in the pipeline or upload them as artifacts.
 
-| Job Type | Queue | Agent |
-|----------|-------|-------|
-| Linux builds/tests | `linux` | Hosted Linux AMD64 (4 CPU, 16GB) |
-| macOS builds/tests | `mac` | Hosted macOS ARM64 M4 (6 CPU, 28GB) |
-| Windows builds | `linux` | Cross-compiled from Linux |
+## How the checks run
 
-### Stages
+`matrix.sh` installs the same gotestsum revision as `ci.yml`. `tests.py` uses `scripts/get-job-matrix.py` for package selection and test partitions.
+Keep the partition arguments in sync with `ci.yml`. The upload disables interpolation to preserve test filters.
 
-All builds and lint start in parallel (no setup step needed):
+Unit tests and fuzz tests can run independently of the CLI builds. Other tests download the matching CLI archive from the same build.
+Performance tests use release binaries without race detection or coverage. Each test agent builds and links the Node SDK before it runs tests.
+Buildkite stores test results and coverage files as artifacts. The pipeline does not publish to Codecov.
 
-1. **Build** (parallel) - 6 platform builds
-2. **Lint** - Go linting (runs alongside builds)
-3. **Unit Tests** (4 shards) - `pkg/` tests
-4. **SDK Tests** (2 shards) - `sdk/` tests
-5. **Integration Tests** (4 shards) - `tests/` tests
-6. **Codegen Tests** - Code generation tests
-7. **Acceptance Tests** (2 shards) - End-to-end tests
+To inspect the generated jobs without uploading them, run this command on a Linux agent with the project tools:
 
-## Custom Agent Image
-
-The `linux` queue uses a custom Docker image built from `Dockerfile.linux`.
-
-### Build and Push
-
-```bash
-cd /Users/ben/code/github.com/mcncl/pulumi
-
-# Build the image
-docker build -f .buildkite/Dockerfile.linux -t pulumi-ci:latest .
-
-# Tag for GHCR
-docker tag pulumi-ci:latest ghcr.io/mcncl/pulumi-ci:latest
-
-# Login to GHCR
-gh auth token | docker login ghcr.io -u mcncl --password-stdin
-
-# Push to GHCR
-docker push ghcr.io/mcncl/pulumi-ci:latest
+```sh
+env BUILDKITE_PIPELINE_UPLOAD_DRY_RUN=true bash .buildkite/matrix.sh
 ```
-
-### Configure the Queue
-
-1. Go to Buildkite UI → Organization → Clusters → Default cluster → Queues → linux
-2. Under "Hosted Agent Configuration" → "Agent image reference"
-3. Enter: `ghcr.io/mcncl/pulumi-ci:latest`
-4. Save
-
-### Included Dependencies (via mise)
-
-All tools are managed by mise from `.mise.toml`:
-- Go 1.27
-- Node.js 22
-- Python 3.11
-- uv 0.13.1
-- golangci-lint 2.14.0
-- protoc 29.5
-- .NET SDK 8.0
-- OpenJDK 11
-- Bun 1.3.14
-- yarn, pnpm
-
-## Expected Performance
-
-| Component | GitHub Actions | Buildkite | Savings |
-|-----------|---------------|-----------|---------|
-| Build (6 platforms) | 12m | 8m | -4m |
-| Unit Tests | 15m | 6m | -9m |
-| Integration Tests | 20m | 10m | -10m |
-| **Total** | **~39m** | **~18m** | **-21m** |
-
-## Troubleshooting
-
-### Missing `uv` or `golangci-lint`
-Ensure the custom image is pushed and the `linux` queue is configured to use it.
-
-### Windows Build Fails
-Windows is cross-compiled from Linux. Go handles this natively with `GOOS=windows GOARCH=amd64`.
-
-## Files
-
-- `pipeline.yml` - Main Buildkite pipeline
-- `Dockerfile.linux` - Custom agent image for Linux queue (uses mise)
-- `dynamic-pipeline.py` - Smart pipeline generator (optional)

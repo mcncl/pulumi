@@ -1,159 +1,45 @@
-env:
-  PULUMI_VERSION: "{{build.message}}"
-  PULUMI_TEST_USE_NPM: "true"
-  PULUMI_TEST_USE_SERVICE: "true"
-  PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION: "true"
-  GO_TEST_PARALLELISM: "8"
-  GO_TEST_PKG_PARALLELISM: "2"
-
 agents:
-  queue: linux
-
+  queue: hosted
 image: ghcr.io/mcncl/pulumi-ci:latest
 
 steps:
-  - label: "Build CLI (linux/amd64)"
-    key: "build-linux"
-    command: |
-      echo "--- Build Linux AMD64"
-      GOOS=linux GOARCH=amd64 make build
-      echo "--- Verify binary"
-      ./bin/pulumi version
+  - label: Generate PR tests
+    key: matrix
+    command: bash .buildkite/matrix.sh
 
-  - label: "Build CLI (linux/arm64)"
-    key: "build-linux-arm"
-    command: |
-      echo "--- Build Linux ARM64"
-      GOOS=linux GOARCH=arm64 make build
-      echo "--- Verify binary"
-      ./bin/pulumi version
+  - label: Package {{matrix}} / release
+    key: release
+    matrix: [linux-amd64, linux-arm64, windows-amd64, windows-arm64, darwin-amd64, darwin-arm64]
+    command: bash .buildkite/package.sh {{matrix}} release
 
-  - label: "Build CLI (darwin/amd64)"
-    key: "build-darwin"
-    agents:
-      queue: mac
-    image: null
-    command: |
-      echo "--- Install mise"
-      curl --proto '=https' --tlsv1.2 -sSf https://mise.run | sh
-      export PATH="$HOME/.local/bin:$PATH"
-      echo "--- Build Darwin AMD64"
-      mise trust .mise.toml
-      mise install
-      GOOS=darwin GOARCH=amd64 mise exec -- make build
-      echo "--- Verify binary"
-      ./bin/pulumi version
+  - label: Compile Windows AMD64 tests / {{matrix}}
+    matrix: [pkg, sdk, sdk/go/pulumi-language-go, tests, .golangci/plugins/noosexit, .golangci/plugins/requiredfield, .golangci/plugins/testifymsg]
+    command: GOOS=windows GOARCH=amd64 go -C {{matrix}} test -tags all -c -o /dev/null ./...
 
-  - label: "Build CLI (darwin/arm64)"
-    key: "build-darwin-arm"
-    agents:
-      queue: mac
-    image: null
-    command: |
-      echo "--- Install mise"
-      curl --proto '=https' --tlsv1.2 -sSf https://mise.run | sh
-      export PATH="$HOME/.local/bin:$PATH"
-      echo "--- Build Darwin ARM64"
-      mise trust .mise.toml
-      mise install
-      GOOS=darwin GOARCH=arm64 mise exec -- make build
-      echo "--- Verify binary"
-      ./bin/pulumi version
+  - label: Windows AMD64 CLI / Wine
+    depends_on: release
+    command: buildkite-agent artifact download windows-amd64-release.zip . && bash .buildkite/windows.sh
 
-  - label: "Build CLI (windows/amd64)"
-    key: "build-windows"
-    command: |
-      echo "--- Build Windows AMD64 (cross-compile)"
-      GOOS=windows GOARCH=amd64 make build
-      echo "--- Verify binary"
-      ./bin/pulumi.exe version
+  - label: Package {{matrix}} / integration
+    key: integration
+    matrix: [linux-amd64, linux-arm64, darwin-amd64, darwin-arm64]
+    command: bash .buildkite/package.sh {{matrix}} integration
 
-  - label: "Lint"
-    key: "lint"
-    command: |
-      echo "--- Running linters"
-      make lint
+  - label: Build SDKs and test the npm CLI
+    key: sdks
+    command: bash .buildkite/sdks.sh
+    artifact_paths: ['sdk/python/build/*.whl', 'sdk/nodejs/bin/*.tgz', 'npm/*.tgz']
 
-  - label: "Unit Tests"
-    key: "unit-tests"
-    depends_on: ["build-linux", "lint"]
-    parallelism: 4
-    command: |
-      echo "--- Unit Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
-      cd pkg
-      go list ./... | grep -v codegen/go | grep -v codegen/nodejs | grep -v codegen/python > /tmp/pkgs.txt
-      TOTAL=$(wc -l < /tmp/pkgs.txt)
-      PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
-      START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
-      echo "Total packages: $TOTAL"
-      sed -n "$((START + 1)),$((START + PER_SHARD))p" /tmp/pkgs.txt | while read PKG; do
-        echo "=== Testing: $PKG ==="
-        go test -count=1 -timeout=10m "$PKG" || true
-      done
+  - label: Build display WASM
+    command: bash .buildkite/package.sh js-wasm release
 
-  - label: "SDK Tests"
-    key: "sdk-tests"
-    depends_on: ["build-linux", "lint"]
-    parallelism: 2
-    command: |
-      echo "--- SDK Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
-      cd sdk
-      go list ./... | grep -v pulumi-language-go > /tmp/pkgs.txt
-      TOTAL=$(wc -l < /tmp/pkgs.txt)
-      PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
-      START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
-      echo "Total packages: $TOTAL"
-      sed -n "$((START + 1)),$((START + PER_SHARD))p" /tmp/pkgs.txt | while read PKG; do
-        echo "=== Testing: $PKG ==="
-        go test -count=1 -timeout=10m "$PKG" || true
-      done
-
-  - label: "Integration Tests"
-    key: "integration-tests"
-    depends_on: ["build-linux", "unit-tests", "sdk-tests"]
-    parallelism: 4
-    command: |
-      echo "--- Integration Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
-      echo "--- Pulumi version"
-      ./bin/pulumi version
-      cd tests
-      go list ./... | grep -v templates | grep -v integration | grep -v performance > /tmp/pkgs.txt
-      TOTAL=$(wc -l < /tmp/pkgs.txt)
-      PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
-      START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
-      echo "Total packages: $TOTAL"
-      sed -n "$((START + 1)),$((START + PER_SHARD))p" /tmp/pkgs.txt | while read PKG; do
-        echo "=== Testing: $PKG ==="
-        go test -count=1 -timeout=15m "$PKG" || true
-      done
-
-  - label: "Codegen Tests"
-    key: "codegen-tests"
-    depends_on: ["build-linux"]
-    command: |
-      echo "--- Codegen Tests"
-      cd pkg/codegen
-      go test -count=1 -timeout=15m ./...
-
-  - label: "Acceptance Tests"
-    key: "acceptance-tests"
-    depends_on: ["integration-tests"]
-    parallelism: 2
-    command: |
-      echo "--- Acceptance Test Shard $BUILDKITE_PARALLEL_JOB/$BUILDKITE_PARALLEL_JOB_COUNT"
-      cd tests
-      go list ./integration/... ./smoke/... > /tmp/pkgs.txt 2>/dev/null || echo "./integration/..." > /tmp/pkgs.txt
-      TOTAL=$(wc -l < /tmp/pkgs.txt)
-      PER_SHARD=$(( (TOTAL + BUILDKITE_PARALLEL_JOB_COUNT - 1) / BUILDKITE_PARALLEL_JOB_COUNT ))
-      START=$(( (BUILDKITE_PARALLEL_JOB - 1) * PER_SHARD ))
-      echo "Total packages: $TOTAL"
-      sed -n "$((START + 1)),$((START + PER_SHARD))p" /tmp/pkgs.txt | while read PKG; do
-        echo "=== Testing: $PKG ==="
-        go test -count=1 -timeout=20m "$PKG" || true
-      done
-
-  - label: "Summary"
-    depends_on: ["acceptance-tests", "codegen-tests"]
-    command: |
-      echo "--- Build Complete"
-      echo "All tests passed!"
+  - label: Lint
+    command: make lint lint_actions
+  - label: Lint language SDKs
+    command: make ensure && make -C sdk/nodejs lint && make -C sdk/python lint
+  - label: Check Go modules
+    command: make tidy
+  - label: Check generated Go SDK
+    command: make -C sdk/go gen && git diff --exit-code && test -z "$$(git status --porcelain)"
+  - label: Check protobufs
+    command: make check_proto
