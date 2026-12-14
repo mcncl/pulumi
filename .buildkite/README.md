@@ -14,9 +14,9 @@ Separate jobs cross-compile Windows AMD64 Go tests and run the packaged Windows 
 The CLI check creates a local stack, verifies a configuration value, and removes the stack.
 These jobs do not reproduce native Windows unit and acceptance coverage. The Windows ARM64 build is compile-only.
 
-Use trusted commits for runs with cloud access. Supply the test account, organization, and credentials through the CI environment.
-Use `PULUMI_TEST_OWNER`, `PULUMI_TEST_ORG`, and the test environment variables in `.github/workflows/ci-run-test.yml`.
-`GOOGLE_APPLICATION_CREDENTIALS` must point to a file on the agent. Never put credentials in the pipeline or upload them as artifacts.
+Do not supply Pulumi or cloud credentials to these jobs. Tests can use credentials if they are present.
+All runs use the fork PR settings from `.github/workflows/ci-run-test.yml`, including the test account and organization.
+`PULUMI_CI_SECRETS_UNAVAILABLE=true` lets Pulumi's test helpers skip tests that require missing credentials.
 
 ## How the checks run
 

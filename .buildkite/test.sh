@@ -4,7 +4,9 @@ set -euo pipefail
 
 bash .buildkite/compiler.sh
 export GO_TEST_PARALLELISM=8 GO_TEST_PKG_PARALLELISM=2
-export CI=true PULUMI_CI_SECRETS_UNAVAILABLE=false TEST_ALL_DEPS='' GO_TEST_SHUFFLE=off
+# Match ci-run-test.yml for fork PRs. Pulumi's test helpers decide which tests need credentials.
+export CI=true PULUMI_CI_SECRETS_UNAVAILABLE=true TEST_ALL_DEPS='' GO_TEST_SHUFFLE=off
+export PULUMI_TEST_OWNER=moolumi PULUMI_TEST_ORG=moolumi
 export PULUMI_TEST_USE_NPM=true PULUMI_TEST_USE_SERVICE=false PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=true
 export GIT_AUTHOR_NAME='Pulumi CI' GIT_AUTHOR_EMAIL='ci@example.com'
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
@@ -19,11 +21,6 @@ if [[ $TEST_KIND != performance-test && $TEST_KIND != fuzz-test ]]; then
     export PULUMI_TEST_COVERAGE_PATH="$PWD/coverage"
     PULUMI_GOCOVERDIR=$(mktemp -d)
     export PULUMI_GOCOVERDIR GOCOVERDIR="$PULUMI_GOCOVERDIR"
-fi
-
-if [[ $TEST_KIND == integration-test ]]; then
-    # Some service tests skip when the account is missing, even if CI requires credentials.
-    : "${PULUMI_TEST_OWNER:?Set the test account}" "${PULUMI_TEST_ORG:?Set the test organization}"
 fi
 
 if [[ -n ${CLI_ARCHIVE:-} ]]; then
@@ -48,7 +45,12 @@ make -C sdk/nodejs build_package
 make -C sdk/python ensure
 if [[ $VERSION_SET != current ]]; then export PULUMI_ACCEPT=TRUE; fi
 
-bash -eo pipefail -c "${TEST_COMMAND:?}"
+if [[ $TEST_KIND == unit-test ]]; then
+    # Let CI detection tests select their own provider and enforce file permissions even as root.
+    env -u BUILDKITE setpriv --bounding-set=-dac_override,-dac_read_search bash -eo pipefail -c "${TEST_COMMAND:?}"
+else
+    bash -eo pipefail -c "${TEST_COMMAND:?}"
+fi
 
 if [[ -n ${PULUMI_GOCOVERDIR:-} ]] && compgen -G "$PULUMI_GOCOVERDIR/covmeta.*" >/dev/null; then
     go tool covdata textfmt -i="$PULUMI_GOCOVERDIR" -o="coverage/integration-$BUILDKITE_JOB_ID.cov"
